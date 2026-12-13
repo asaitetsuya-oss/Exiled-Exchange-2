@@ -1,20 +1,51 @@
 import sys, os, re
 
+FAILED = []
+
+_CLASS_RE = re.compile(r'class="([^"]*)"')
+
+
+def _to_regex(old):
+    """class="..." の中身は並び順を問わずに一致させる（本家の Tailwind 整形対策）"""
+    parts, classes, pos = [], [], 0
+    for m in _CLASS_RE.finditer(old):
+        parts.append(re.escape(old[pos:m.start()]))
+        parts.append('class="([^"]*)"')
+        classes.append(sorted(m.group(1).split()))
+        pos = m.end()
+    parts.append(re.escape(old[pos:]))
+    return re.compile(''.join(parts)), classes
+
+
+def _replace(c, old, new):
+    rx, classes = _to_regex(old)
+    for m in rx.finditer(c):
+        if [sorted(g.split()) for g in m.groups()] == classes:
+            return c[:m.start()] + new + c[m.end():], True
+    return c, False
+
+
 def patch(path, *replacements):
+    name = os.path.basename(path)
     if not os.path.exists(path):
-        print(f'[SKIP] not found: {os.path.basename(path)}')
+        print(f'[FAIL] not found: {name}')
+        FAILED.append(name)
         return
     with open(path, 'r', encoding='utf-8') as f:
         c = f.read()
-    original = c
-    for old, new in replacements:
-        c = c.replace(old, new)
-    if c == original:
-        print(f'[WARN] no change: {os.path.basename(path)}')
+    misses = []
+    for i, (old, new) in enumerate(replacements, 1):
+        c, ok = _replace(c, old, new)
+        if not ok:
+            misses.append(i)
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(c)
+    if misses:
+        print(f'[FAIL] {name}: 置換 #{", #".join(map(str, misses))} が一致しませんでした')
+        FAILED.append(name)
     else:
-        with open(path, 'w', encoding='utf-8') as f:
-            f.write(c)
-        print(f'[OK]   {os.path.basename(path)}')
+        print(f'[OK]   {name}')
+
 
 SRC = sys.argv[1]
 
@@ -132,8 +163,7 @@ patch(SW,
         '        {{ t("settings.thank_you") }}\n'
         '      </div>\n'
         '      <div class="overflow-x-hidden whitespace-nowrap p-1 text-base">\n'
-        '        <span :class="$style.patronsLine">{{ patronsString[0] }}</span\n'
-        '        ><br />\n'
+        '        <span :class="$style.patronsLine">{{ patronsString[0] }}</span><br />\n'
         '        <span :class="$style.patronsLine">{{ patronsString[1] }}</span>\n'
         '      </div>\n'
         '    </div>\n',
@@ -240,19 +270,6 @@ patch(ABOUT,
         '    </div>\n',
         ''
     ),
-)
-
-# --- AppTray.ts 日本語化 ---
-TRAY = os.path.join(SRC, 'main', 'src', 'AppTray.ts')
-patch(TRAY,
-    ('label: "Settings/League"', 'label: "設定/リーグ"'),
-    (
-        'message: `Open Path of Exile 2 and press "${this.overlayKey}". Click on the button with cog icon there.`',
-        'message: `Path of Exile 2 を起動して "${this.overlayKey}" を押してください。歯車アイコンのボタンから設定できます。`'
-    ),
-    ('label: "Open in Browser"', 'label: "ブラウザで開く"'),
-    ('label: "Open config folder"', 'label: "設定フォルダを開く"'),
-    ('label: "Quit"', 'label: "終了"'),
 )
 
 # --- ja/app_i18n.json 未翻訳キーを追加 ---
@@ -378,4 +395,7 @@ for f in [os.path.join(SRC, 'crowdin.yml'), os.path.join(SRC, '.github', 'FUNDIN
         os.remove(f)
         print(f'[OK]   deleted: {os.path.basename(f)}')
 
+if FAILED:
+    print(f'Patch FAILED: {", ".join(FAILED)}')
+    sys.exit(1)
 print('Patch complete')
