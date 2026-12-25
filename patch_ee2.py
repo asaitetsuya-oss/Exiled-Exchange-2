@@ -389,6 +389,14 @@ if os.path.exists(JA_JSON):
 else:
     print(f'[SKIP] ja/app_i18n.json not found')
 
+# --- main/package.json 自動更新の取得先を日本語版リポジトリにする ---
+patch(os.path.join(SRC, 'main', 'package.json'),
+    (
+        '"url": "https://github.com/Kvan7/exiled-exchange-2.git"',
+        '"url": "https://github.com/asaitetsuya-oss/Exiled-Exchange-2.git"'
+    ),
+)
+
 # --- crowdin.yml / FUNDING.yml ---
 for f in [os.path.join(SRC, 'crowdin.yml'), os.path.join(SRC, '.github', 'FUNDING.yml')]:
     if os.path.exists(f):
