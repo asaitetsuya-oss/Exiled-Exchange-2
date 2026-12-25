@@ -63,16 +63,38 @@ jobs:
       working-directory: ./main
     - run: npm run build
       working-directory: ./main
-    - run: npm run package
+    - run: npm run package "--" --publish never
       working-directory: ./main
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    - name: Prepare Windows release files
+      if: startsWith(matrix.os, 'windows')
+      shell: pwsh
+      working-directory: ./main/dist
+      run: |
+        $ErrorActionPreference = 'Stop'
+        # GitHub はファイル名の空白を「.」に変えるため、latest.yml と同じ「-」区切りに揃える
+        Get-ChildItem -File | Where-Object { $_.Name -match '\.exe(\.blockmap)?$' -and $_.Name -match ' ' } |
+          ForEach-Object { Rename-Item -LiteralPath $_.FullName -NewName ($_.Name -replace ' ', '-') }
+        $line = Select-String -Path latest.yml -Pattern '^path: (.+)$'
+        if (-not $line) { throw 'latest.yml に path がありません' }
+        $installer = $line.Matches[0].Groups[1].Value.Trim()
+        if (-not (Test-Path -LiteralPath $installer)) { throw "latest.yml のファイルがありません: $installer" }
+        Get-ChildItem -File -Filter *.exe |
+          ForEach-Object { "$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } |
+          Set-Content SHA256SUMS.txt
+        Get-Content SHA256SUMS.txt
     - name: Upload Windows installer
       if: startsWith(matrix.os, 'windows')
       uses: actions/upload-artifact@v4
       with:
         name: windows-installer
-        path: main/dist/*.exe
+        path: |
+          main/dist/*.exe
+          main/dist/*.exe.blockmap
+          main/dist/latest.yml
+          main/dist/SHA256SUMS.txt
+        if-no-files-found: error
     - name: Upload Linux package
       if: startsWith(matrix.os, 'ubuntu')
       uses: actions/upload-artifact@v4
