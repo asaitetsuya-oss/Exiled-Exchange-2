@@ -10,6 +10,17 @@ Kvan7/Exiled-Exchange-2 の日本語翻訳改善版です。
 オリジナルプロジェクトはこちら：
 [Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2)  
 
+## 日本語版のダウンロード
+
+日本語版の配布元は、このリポジトリの [Releases](https://github.com/asaitetsuya-oss/Exiled-Exchange-2/releases) だけです。  
+下の英文にある「公式の配布元」は、本家（英語版）についての説明です。
+
+ダウンロードしたファイルは、PowerShell で SHA256 を表示し、同じリリースの `SHA256SUMS.txt` と見比べて確認できます。
+
+```powershell
+Get-FileHash .\Exiled-Exchange-2-Setup-*.exe -Algorithm SHA256
+```
+
 <img width="222" height="198" alt="スクリーンショット 2026-05-20 143912" src="https://github.com/user-attachments/assets/976a7932-9d70-4719-b012-f85404b7f6ca" />
 
 # ![Perfect Jewelers Orb](./renderer/public/images/jeweler.png) Exiled Exchange 2
