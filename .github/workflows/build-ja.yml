@@ -3,26 +3,16 @@ name: Build JA
 on:
   workflow_dispatch:
     inputs:
-      version:
-        description: 'バージョン (空欄で本家最新を自動取得、例: 0.15.0-ja)'
-        required: false
-        default: ''
+      release:
+        description: 'ビルド後にリリースを公開する'
+        type: boolean
+        default: true
 
 jobs:
   renderer:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-
-    - name: Resolve version
-      id: ver
-      run: |
-        if [ -z "${{ github.event.inputs.version }}" ]; then
-          TAG=$(curl -s https://api.github.com/repos/Kvan7/Exiled-Exchange-2/releases/latest | jq -r .tag_name | sed 's/^v//')
-          echo "version=${TAG}-ja" >> $GITHUB_OUTPUT
-        else
-          echo "version=${{ github.event.inputs.version }}" >> $GITHUB_OUTPUT
-        fi
 
     - name: Apply patch
       run: python patch_ee2.py ${{ github.workspace }}
@@ -107,3 +97,33 @@ jobs:
       with:
         name: macos-package
         path: main/dist/*.dmg
+
+  release:
+    needs: package
+    if: inputs.release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: windows-installer
+        path: files
+    - name: Publish release
+      working-directory: ./files
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        VERSION=$(sed -n 's/^version: *//p' latest.yml | tr -d "\r'\"")
+        if [ -z "$VERSION" ]; then echo '::error::latest.yml に version がありません'; exit 1; fi
+        TAG="v${VERSION}-ja"
+        if gh release view "$TAG" >/dev/null 2>&1; then
+          echo "::error::$TAG は公開済みです。作り直すなら、先にそのリリースとタグを削除してください"
+          exit 1
+        fi
+        gh release create "$TAG" ./* \
+          --target "$GITHUB_SHA" \
+          --title "$TAG" \
+          --notes "本家 [v${VERSION}](https://github.com/Kvan7/Exiled-Exchange-2/releases/tag/v${VERSION}) の日本語化版です。" \
+          --latest
